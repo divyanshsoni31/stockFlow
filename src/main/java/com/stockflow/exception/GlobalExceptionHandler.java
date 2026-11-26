@@ -42,4 +42,9 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler
+    public ProblemDetail handleBadRequest(BadRequestException ex){
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,ex.getMessage());
+    }
+
 }
