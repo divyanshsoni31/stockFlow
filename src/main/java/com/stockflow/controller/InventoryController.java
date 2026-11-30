@@ -1,8 +1,6 @@
 package com.stockflow.controller;
 
-import com.stockflow.dto.InventoryResponse;
-import com.stockflow.dto.StockMovementRequest;
-import com.stockflow.dto.StockMovementResponse;
+import com.stockflow.dto.*;
 import com.stockflow.service.InventoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +52,12 @@ public class InventoryController {
                                                         @RequestParam UUID productId,
                                                         @PageableDefault(size = 20) Pageable pageable){
         return new PagedModel<>(inventoryService.getHistory(warehouseId,productId,pageable));
+    }
+
+    @PostMapping("/transfers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TransferResponse transfer(@Valid @RequestBody TransferRequest request){
+        return inventoryService.transfer(request);
     }
 
 }

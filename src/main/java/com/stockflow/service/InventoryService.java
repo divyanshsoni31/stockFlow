@@ -1,8 +1,6 @@
 package com.stockflow.service;
 
-import com.stockflow.dto.InventoryResponse;
-import com.stockflow.dto.StockMovementRequest;
-import com.stockflow.dto.StockMovementResponse;
+import com.stockflow.dto.*;
 import com.stockflow.entity.Inventory;
 import com.stockflow.entity.Product;
 import com.stockflow.entity.StockMovement;
@@ -40,25 +38,38 @@ public class InventoryService {
     private final ModelMapper modelMapper;
 
     public InventoryResponse recordMovement(StockMovementRequest stockMovementRequest){
-        Warehouse warehouse = warehouseRepository.findById(stockMovementRequest.getWarehouseId())
-                .orElseThrow(()->new ResourceNotFoundException("Warehouse not found: "+stockMovementRequest.getWarehouseId()));
+        Warehouse warehouse = findActiveWarehouse(stockMovementRequest.getWarehouseId());
+        Product product = findActiveProduct(stockMovementRequest.getProductId());
+        validateDelta(stockMovementRequest.getMovementType(), stockMovementRequest.getQuantityDelta());
 
-        Product product = productRepository.findById(stockMovementRequest.getProductId())
-                .orElseThrow(()->new ResourceNotFoundException("Product not found: "+stockMovementRequest.getProductId()));
+        Inventory saved = applyMovement(warehouse, product, stockMovementRequest.getMovementType(),
+                stockMovementRequest.getQuantityDelta(), stockMovementRequest.getNotes(),null, null);
+        return toResponse(saved);
+    }
 
-        if(!warehouse.isActive()){
-            throw new BadRequestException("Warehouse is inactive: "+warehouse.getId());
+    public TransferResponse transfer(TransferRequest transferRequest){
+        if(transferRequest.getFromWarehouseId().equals(transferRequest.getToWarehouseId())){
+            throw new BadRequestException("Source and destination warehouse must be diffrent.");
         }
-        if(!product.isActive()){
-            throw new BadRequestException("Product is inactive: "+product.getId());
-        }
 
-        int delta = stockMovementRequest.getQuantityDelta();
-        validateDelta(stockMovementRequest.getMovementType(),delta);
+        Warehouse from = findActiveWarehouse(transferRequest.getFromWarehouseId());
+        Warehouse to = findActiveWarehouse(transferRequest.getToWarehouseId());
+        Product product = findActiveProduct(transferRequest.getProductId());
+        int qty = transferRequest.getQuantity();
+        UUID transferId = UUID.randomUUID();
 
-        Inventory inventory = inventoryRepository
-                .findByWarehouseIdAndProductId(warehouse.getId(),product.getId())
-                .orElseGet(()->{
+        Inventory source = applyMovement(from, product, MovementType.TRANSFER_OUT, -qty, transferRequest.getNotes(), "TRANSFER",transferId);
+        Inventory destination = applyMovement(to, product, MovementType.TRANSFER_IN, qty, transferRequest.getNotes(), "TRANSFER",transferId);
+
+        log.info("Transfer {}: {} x{} from {} to {}", transferId, product.getSku(), qty, from.getCode(), to.getCode());
+        return new TransferResponse(transferId, toResponse(source), toResponse(destination));
+    }
+
+    private Inventory applyMovement(Warehouse warehouse,Product product,MovementType movementType
+                            ,int delta,String notes,String referenceType,UUID referenceId){
+        Inventory inventory = inventoryRepository.
+                findByWarehouseIdAndProductId(warehouse.getId(),product.getId())
+                .orElseGet(() -> {
                     Inventory newRow = new Inventory();
                     newRow.setWarehouse(warehouse);
                     newRow.setProduct(product);
@@ -67,23 +78,26 @@ public class InventoryService {
 
         int newOnHand = inventory.getQuantityOnHand() + delta;
         if(newOnHand < inventory.getQuantityReserved()){
-            throw new BadRequestException("Insufficient stock. Available: "+inventory.getQuantityAvailable()
-                        +", Requested:"+Math.abs(delta));
+            throw new BadRequestException("Insufficient stock in "+warehouse.getCode()
+                            +". Available: "+inventory.getQuantityAvailable()+", requested: "+Math.abs(delta));
         }
         inventory.setQuantityOnHand(newOnHand);
-        Inventory savedInventory = inventoryRepository.saveAndFlush(inventory);
+        Inventory saved = inventoryRepository.saveAndFlush(inventory);
 
         StockMovement movement = new StockMovement();
         movement.setWarehouse(warehouse);
         movement.setProduct(product);
-        movement.setMovementType(stockMovementRequest.getMovementType());
+        movement.setMovementType(movementType);
         movement.setQuantityDelta(delta);
-        movement.setNotes(stockMovementRequest.getNotes());
+        movement.setNotes(notes);
+        movement.setReferenceType(referenceType);
+        movement.setReferenceId(referenceId);
         stockMovementRepository.save(movement);
 
-        log.info("{} {} of {} at {} -> on hand {}",stockMovementRequest.getMovementType(),delta,product.getSku(),warehouse.getCode(),newOnHand);
-        return toResponse(savedInventory);
+        log.info("{} {} of {} at {} -> on hand {}", movementType, delta, product.getSku(), warehouse.getCode(), newOnHand);
+        return saved;
     }
+
 
     @Transactional(readOnly = true)
     public InventoryResponse getStock(UUID warehouseId,UUID productId){
@@ -136,5 +150,24 @@ public class InventoryService {
 
     public InventoryResponse toResponse(Inventory inventory){
         return modelMapper.map(inventory, InventoryResponse.class);
+    }
+
+    public Warehouse findActiveWarehouse(UUID warehouseId){
+        Warehouse warehouse = warehouseRepository.findById(warehouseId)
+                .orElseThrow(()-> new ResourceNotFoundException("Warehouse not found: "+warehouseId));
+        if(!warehouse.isActive()){
+            throw new BadRequestException("Warehouse is inactive: "+warehouse.getCode());
+        }
+        return warehouse;
+    }
+
+    public Product findActiveProduct(UUID productId){
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found: "+productId));
+
+        if(!product.isActive()){
+            throw new BadRequestException("Product is inactive: "+ product.getSku());
+        }
+        return product;
     }
 }
