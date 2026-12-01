@@ -30,3 +30,12 @@ management:
 
 api:
   prefix: /api/v1
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-minutes: 15
+  refresh-expiration-days: 7
+
+admin:
+  email: ${ADMIN_EMAIL:}
+  password: ${ADMIN_PASSWORD:}
