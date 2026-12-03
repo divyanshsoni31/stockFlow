@@ -1,6 +1,7 @@
 package com.stockflow.controller;
 
 import com.stockflow.dto.*;
+import com.stockflow.enums.MovementType;
 import com.stockflow.service.InventoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -8,6 +9,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,7 +26,12 @@ public class InventoryController {
 
     @PostMapping("/movements")
     @ResponseStatus(HttpStatus.CREATED)
-    public InventoryResponse recordMovement(@Valid @RequestBody StockMovementRequest request){
+    public InventoryResponse recordMovement(@Valid @RequestBody StockMovementRequest request,
+                                            @AuthenticationPrincipal Jwt jwt){
+        boolean managerOnly = request.getMovementType() == MovementType.ADJUSTMENT || request.getMovementType() == MovementType.OPENING;
+        if (managerOnly && "STAFF".equals(jwt.getClaimAsString("role"))){
+            throw new AccessDeniedException("STAFF cannot record "+request.getMovementType()+" movements");
+        }
         return inventoryService.recordMovement(request);
     }
 

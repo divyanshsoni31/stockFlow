@@ -1,5 +1,6 @@
 package com.stockflow.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,16 +35,24 @@ public class SecurityConfig {
     private String apiPrefix;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception{
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s-> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, apiPrefix + "/auth/login",apiPrefix+"/auth/refresh",apiPrefix+"/auth/logout").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(apiPrefix+"/users/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET,apiPrefix+"/**").authenticated()
+                        .requestMatchers(apiPrefix+"/warehouses/**",apiPrefix+"/products/**",apiPrefix+"/inventory/transfers")
+                        .hasAnyRole("ADMIN","MANAGER").anyRequest().authenticated())
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((req, res, e) -> resolver.resolveException(req, res, null, e))
+                        .accessDeniedHandler((req, res, e) -> resolver.resolveException(req, res, null, e)))
                 .oauth2ResourceServer(oauth -> oauth
-                        .jwt(jwt-> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                        .authenticationEntryPoint((req, res, e) -> resolver.resolveException(req, res, null, e)));
+
         return http.build();
     }
 
