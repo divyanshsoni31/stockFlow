@@ -65,7 +65,7 @@ public class InventoryService {
         return new TransferResponse(transferId, toResponse(source), toResponse(destination));
     }
 
-    private Inventory applyMovement(Warehouse warehouse,Product product,MovementType movementType
+    public Inventory applyMovement(Warehouse warehouse,Product product,MovementType movementType
                             ,int delta,String notes,String referenceType,UUID referenceId){
         Inventory inventory = inventoryRepository.
                 findByWarehouseIdAndProductId(warehouse.getId(),product.getId())
@@ -163,7 +163,7 @@ public class InventoryService {
 
     public Product findActiveProduct(UUID productId){
         Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found: "+productId));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: "+productId));
 
         if(!product.isActive()){
             throw new BadRequestException("Product is inactive: "+ product.getSku());

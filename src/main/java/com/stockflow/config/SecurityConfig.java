@@ -42,9 +42,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, apiPrefix + "/auth/login",apiPrefix+"/auth/refresh",apiPrefix+"/auth/logout").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers(apiPrefix+"/users/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,apiPrefix+"/**").authenticated()
-                        .requestMatchers(apiPrefix+"/warehouses/**",apiPrefix+"/products/**",apiPrefix+"/inventory/transfers")
+                        .requestMatchers(apiPrefix+"/warehouses/**",apiPrefix+"/products/**",apiPrefix+"/suppliers/**",
+                                apiPrefix+"/purchase-orders/**",apiPrefix+"/inventory/transfers")
                         .hasAnyRole("ADMIN","MANAGER").anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) -> resolver.resolveException(req, res, null, e))

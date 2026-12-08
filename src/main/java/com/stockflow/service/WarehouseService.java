@@ -36,7 +36,7 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public WarehouseResponse getbyId(UUID id){
+    public WarehouseResponse getById(UUID id){
         return toResponse(findOrThrow(id));
     }
 

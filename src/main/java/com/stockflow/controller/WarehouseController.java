@@ -31,7 +31,7 @@ public class WarehouseController {
 
     @GetMapping("/{id}")
     public WarehouseResponse getById(@PathVariable UUID id){
-        return warehouseService.getbyId(id);
+        return warehouseService.getById(id);
     }
 
     @PutMapping("/{id}")
